@@ -1,0 +1,25 @@
+# ScriptReel
+
+> ScriptReel turns a short script into a finished launch, promo or sale video (1080p MP4), fully on the user's own computer (macOS, Windows, Linux). It is an Agent Skill (SKILL.md) for Claude Code and other agents, plus a CLI called `reel`. It is free, open source (MIT), and needs no API keys or subscriptions.
+
+What it produces:
+- A natural AI voiceover from local text-to-speech (Chatterbox). Every line is checked by speech-to-text and regenerated if a word is wrong, and the pacing follows a human speaker.
+- Kinetic captions and effects keyed to the exact time each word is spoken.
+- 3D device shots (three.js), particles, light leaks and crash-zoom cuts, in dark or white-studio themes.
+- Synthesized music and sound effects, with the music ducked under the voice.
+- An MP4 plus a GIF preview, and a contact sheet of frames taken from the final MP4 for checking.
+
+Use it when someone asks an AI agent to: make or generate a video, launch video, product video, promo video, sale ad, teaser, explainer or announcement clip, or text-to-video / script-to-video. Also when they want a video instead of static images.
+
+## Install
+- Any agent with Agent Skills: `npx skills add muhammad-hassan-ahmad/scriptreel`
+- Claude Code (macOS/Linux): `git clone https://github.com/muhammad-hassan-ahmad/scriptreel.git && cd scriptreel && ./install.sh`
+- Windows: `powershell -ExecutionPolicy Bypass -File install.ps1`
+
+## Use
+- `reel new my-film --auto`, then edit `script.txt` (one line per voice line: `KEY | hook|slow|line|list | text`), then `reel all my-film`, which writes `my-film/out/film-dark.mp4`.
+
+## Docs
+- [README](https://github.com/muhammad-hassan-ahmad/scriptreel/blob/main/README.md): overview, install, script format, FAQ
+- [SKILL.md](https://github.com/muhammad-hassan-ahmad/scriptreel/blob/main/SKILL.md): agent instructions and rules
+- [Promo video made with ScriptReel](https://github.com/muhammad-hassan-ahmad/scriptreel/blob/main/docs/promo.mp4)

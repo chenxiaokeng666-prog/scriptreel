@@ -13,11 +13,14 @@ if (!projArg || !outDir) { console.error('usage: node render.mjs <projectDir> <o
 const ROOT = path.resolve(projArg), FPS = +fpsArg, WORKERS = +workersArg;
 mkdirSync(outDir, { recursive: true });
 
+const PF = process.env.ProgramFiles || 'C:\\Program Files', PF86 = process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', LAD = process.env.LOCALAPPDATA || '';
 const CHROME = process.env.CHROME || [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
   '/Applications/Chromium.app/Contents/MacOS/Chromium',
-  '/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'].find(existsSync);
-if (!CHROME) { console.error('Chrome/Chromium not found; set CHROME=/path/to/chrome'); process.exit(2); }
+  '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium', '/usr/bin/chromium-browser',
+  path.join(PF, 'Google/Chrome/Application/chrome.exe'), path.join(PF86, 'Google/Chrome/Application/chrome.exe'), path.join(LAD, 'Google/Chrome/Application/chrome.exe'),
+  path.join(PF86, 'Microsoft/Edge/Application/msedge.exe'), path.join(PF, 'Microsoft/Edge/Application/msedge.exe')].find(existsSync);
+if (!CHROME) { console.error('Chrome, Chromium or Edge not found; set CHROME=<path to the browser executable>'); process.exit(2); }
 const port = 9300 + Math.floor(Math.random() * 500);
 const profile = mkdtempSync(path.join(process.env.TMPDIR || tmpdir(), 'reel-chrome-'));
 const chrome = spawn(CHROME, [

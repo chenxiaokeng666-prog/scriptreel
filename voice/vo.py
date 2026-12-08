@@ -1,5 +1,9 @@
 #!/usr/bin/env python3
-"""Local, on-GPU voiceover (Chatterbox TTS on MLX) with a speech-to-text check on every line (Parakeet).
+"""Local voiceover (Chatterbox TTS) with a speech-to-text check on every line.
+
+Backends (auto, or REEL_BACKEND=mlx|torch):
+  mlx   : Apple Silicon Macs. Chatterbox + Parakeet on MLX (GPU).
+  torch : Windows / Linux / Intel Macs. Chatterbox on PyTorch (CUDA if available, else CPU) + faster-whisper.
 
 usage:
   $REEL_HOME/.venv/bin/python vo.py <script.txt|script.json> <outDir> [--preset NAME] [--only K1,K2] [--preview]   (REEL_HOME defaults to ~/.local/share/scriptreel)
@@ -10,15 +14,15 @@ script.json: [{"key": "L0", "style": "hook", "text": "..."}, ...]
 Output (outDir): <KEY>.wav (48 kHz mono float32), words.json (per-line word timings + checks), preview.wav (--preview).
 Nothing leaves the machine.
 """
-import argparse, json, os, re, shutil, subprocess, sys
-import numpy as np, mlx.core as mx, scipy.io.wavfile as wavio
+import argparse, json, os, platform, random, re, shutil, subprocess, sys
+import numpy as np, scipy.io.wavfile as wavio
 from scipy.signal import resample_poly
-from mlx_audio.tts.utils import load_model as load_tts
-from mlx_audio.stt.utils import load_model as load_stt
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-VO_HOME = os.environ.get('REEL_HOME', os.path.expanduser('~/.local/share/scriptreel'))
+DEFAULT_HOME = os.path.join(os.environ.get('LOCALAPPDATA', ''), 'scriptreel') if os.name == 'nt' else os.path.expanduser('~/.local/share/scriptreel')
+VO_HOME = os.environ.get('REEL_HOME', DEFAULT_HOME)
 STRETCH = os.path.join(VO_HOME, 'bin', 'stretch')
+BACKEND = os.environ.get('REEL_BACKEND') or ('mlx' if sys.platform == 'darwin' and platform.machine() == 'arm64' else 'torch')
 SR = 48000
 
 ap = argparse.ArgumentParser()
@@ -65,25 +69,63 @@ def norm(s):
     for a, b in P.get('spell', {}).items(): s = s.replace(b.lower(), a.lower())
     return re.sub(r'[^a-z0-9 ]', '', s).split()
 
-tts = load_tts(P['tts_model']); stt = load_stt(P['stt_model'])
+if BACKEND == 'mlx':
+    import mlx.core as mx
+    from mlx_audio.tts.utils import load_model as load_tts
+    from mlx_audio.stt.utils import load_model as load_stt
+    tts = load_tts(P['tts_model']); stt = load_stt(P['stt_model'])
+    def seed_all(seed): mx.random.seed(seed)
+    def generate(text, s):
+        a = np.concatenate([np.array(r.audio, dtype=np.float32) for r in tts.generate(text=text, exaggeration=s['exaggeration'], cfg_weight=s['cfg_weight'], temperature=s['temperature'], verbose=False)])
+        return a, tts.sample_rate
+    def transcribe(path):
+        r = stt.generate(path); words = []
+        for s in r.sentences:
+            for t in s.tokens:
+                if t.text.startswith(' ') or not words: words.append([t.text.strip(), round(float(t.start), 3), round(float(t.end), 3)])
+                else: words[-1][0] += t.text; words[-1][2] = round(float(t.end), 3)
+        return r.text, words
+else:
+    import torch
+    from chatterbox.tts import ChatterboxTTS
+    from faster_whisper import WhisperModel
+    DEV = 'cuda' if torch.cuda.is_available() else ('mps' if torch.backends.mps.is_available() and os.environ.get('REEL_MPS') == '1' else 'cpu')
+    print(f'voice backend: Chatterbox on PyTorch ({DEV}), check: faster-whisper', flush=True)
+    tts = ChatterboxTTS.from_pretrained(device=DEV)
+    stt = WhisperModel(P.get('stt_model_portable', 'small.en'), device='cuda' if DEV == 'cuda' else 'cpu', compute_type='float16' if DEV == 'cuda' else 'int8')
+    def seed_all(seed): torch.manual_seed(seed); random.seed(seed); np.random.seed(seed)
+    def generate(text, s):
+        with torch.inference_mode():
+            w = tts.generate(text, exaggeration=s['exaggeration'], cfg_weight=s['cfg_weight'], temperature=s['temperature'])
+        return w.squeeze(0).detach().float().cpu().numpy().astype(np.float32), tts.sr
+    def transcribe(path):
+        segs, _ = stt.transcribe(path, language='en', word_timestamps=True, beam_size=5, vad_filter=False)
+        text, words = [], []
+        for seg in segs:
+            text.append(seg.text.strip())
+            for w in seg.words or []: words.append([w.word.strip(), round(float(w.start), 3), round(float(w.end), 3)])
+        return ' '.join(text), words
 
 def synth(text, s):
-    a = np.concatenate([np.array(r.audio, dtype=np.float32) for r in tts.generate(text=tts_text(text), exaggeration=s['exaggeration'], cfg_weight=s['cfg_weight'], temperature=s['temperature'], verbose=False)])
-    sr = tts.sample_rate; idx = np.where(np.abs(a) > 0.01)[0]; a = a[max(0, idx[0] - int(.015 * sr)): idx[-1] + int(.025 * sr)]
+    a, sr = generate(tts_text(text), s)
+    idx = np.where(np.abs(a) > 0.01)[0]; a = a[max(0, idx[0] - int(.015 * sr)): idx[-1] + int(.025 * sr)]
     return resample_poly(a, SR, sr).astype(np.float32) if sr != SR else a
 
-def transcribe(path):
-    r = stt.generate(path); words = []
-    for s in r.sentences:
-        for t in s.tokens:
-            if t.text.startswith(' ') or not words: words.append([t.text.strip(), round(float(t.start), 3), round(float(t.end), 3)])
-            else: words[-1][0] += t.text; words[-1][2] = round(float(t.end), 3)
-    return r.text, words
+def stretch(src, dst, rate):
+    # pitch-preserving slow-down: AVAudioUnitTimePitch on macOS, ffmpeg atempo elsewhere
+    if os.path.exists(STRETCH):
+        subprocess.run([STRETCH, src, dst, str(rate)], check=True, capture_output=True); return True
+    try:
+        import imageio_ffmpeg
+    except ImportError:
+        return False
+    subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), '-y', '-loglevel', 'error', '-i', src, '-filter:a', f'atempo={rate}', '-ar', str(SR), '-ac', '1', '-c:a', 'pcm_f32le', dst], check=True)
+    return True
 
 def take(text, s, tmp):
     """Generate until the STT transcript matches the script exactly (tries the preset's seeds)."""
     for seed in P['seeds']:
-        mx.random.seed(seed); a = synth(text, s); wavio.write(tmp, SR, a); heard, _ = transcribe(tmp)
+        seed_all(seed); a = synth(text, s); wavio.write(tmp, SR, a); heard, _ = transcribe(tmp)
         ok = same(text, heard); print(f'   seed {seed}: {"ok " if ok else "MISS"} | {heard}', flush=True)
         if ok: return a, seed, True
     return a, seed, False
@@ -110,8 +152,7 @@ for row in read_script(A.script):
     else:
         a, seed, ok = take(text, s, tmp)
     a = a / (np.abs(a).max() + 1e-9) * 0.9; wavio.write(final, SR, a.astype(np.float32)); pace = 1.0
-    if s['pace'] < 1.0 and os.path.exists(STRETCH):  # pitch-preserving slow-down, kept only if it still transcribes exactly
-        subprocess.run([STRETCH, final, tmp, str(s['pace'])], check=True, capture_output=True)
+    if s['pace'] < 1.0 and stretch(final, tmp, s['pace']):  # pitch-preserving slow-down, kept only if it still transcribes exactly
         _, x = wavio.read(tmp); x = x.astype(np.float32); idx = np.where(np.abs(x) > 0.01)[0]; x = x[max(0, idx[0] - 720): idx[-1] + 1200]
         wavio.write(tmp, SR, x); heard, _ = transcribe(tmp)
         if same(text, heard): shutil.move(tmp, final); pace = s['pace']

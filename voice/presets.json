@@ -1,6 +1,6 @@
 {
   "launch": {
-    "about": "Energetic but clear product-launch narrator: Chatterbox fp16 default speaker on MLX, every line STT-checked.",
+    "about": "Energetic but clear product-launch narrator: Chatterbox (default speaker) on MLX (Apple Silicon) or PyTorch (Windows/Linux), every line STT-checked.",
     "tts_model": "mlx-community/chatterbox-fp16",
     "stt_model": "mlx-community/parakeet-tdt-0.6b-v2",
     "seeds": [
@@ -51,6 +51,7 @@
       "GPU": "G P U",
       "IMEI": "I M E I",
       "SKU": "S K U"
-    }
+    },
+    "stt_model_portable": "small.en"
   }
 }

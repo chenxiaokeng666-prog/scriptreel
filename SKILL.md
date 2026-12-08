@@ -1,6 +1,6 @@
 ---
 name: scriptreel
-description: Turn a script into a finished launch/promo/sale video, fully on this Mac. Local AI voiceover (Chatterbox on Apple-Silicon GPU, every line checked by speech-to-text, paced like a human), word-timed kinetic text, 3D device shots (three.js), particles, synthesized music and sound design, rendered to a 1080p MP4 (+ README GIF). Use when the user wants a product video, launch video, promo, ad, sale video, explainer clip, "video banao", or wants to replace static launch images with video.
+description: Make videos from a script. Creates launch videos, product demos, promo and sale ads, 16:9 social media videos, teasers, announcement and explainer clips as a finished 1080p MP4. Includes a natural AI voiceover (local text-to-speech, checked word by word), word-timed kinetic captions, 3D product shots, particles, music and sound effects. Free and fully local on macOS, Windows and Linux, with no API keys or subscriptions. Use whenever the user asks to create, generate or make a video, promo, ad, trailer, teaser, explainer, voiceover video, text-to-video or script-to-video, or wants a video instead of static images for a launch, sale or announcement.
 ---
 
 # scriptreel
@@ -15,7 +15,17 @@ script.txt ──► reel voice ──► vo/*.wav + words.json   (local TTS, ST
                  reel render ──► out/film-<theme>.mp4 (+ --gif)  and a check sheet from the MP4
 ```
 
-CLI: `~/.claude/skills/scriptreel/bin/reel`. Before first use, run `~/.claude/skills/scriptreel/setup.sh` once. Run `reel doctor` to check the setup.
+## First run (do this before anything else)
+
+The CLI lives next to this file: `<skill dir>/bin/reel`. On Windows it is `<skill dir>\bin\reel.cmd`. The skill dir is wherever this SKILL.md is, for example `~/.claude/skills/scriptreel`, or a project's `.claude/skills/scriptreel` when it was installed with `npx skills add muhammad-hassan-ahmad/scriptreel`.
+
+1. Run `<skill dir>/bin/reel doctor`.
+2. If anything shows ✗, the one-time setup hasn't run. **Ask the user first**, because it downloads several GB of voice models. Then run:
+   - macOS / Linux: `<skill dir>/setup.sh`
+   - Windows: `powershell -ExecutionPolicy Bypass -File <skill dir>\setup.ps1`
+
+   The setup needs no admin rights and installs only into the user's own folder.
+3. Run `reel doctor` again. Every line should show ✓.
 
 ## Two ways to make a film
 
@@ -71,6 +81,7 @@ L3 | slow | Aurelo Band. Try it free today.
 
 ## Requirements
 
-- macOS on Apple Silicon. MLX runs the voice, and AVFoundation does the encoding and pacing.
+- macOS on Apple Silicon: MLX runs the voice, and AVFoundation does the encoding and pacing (fastest).
+- Windows, Linux, or an Intel Mac: Chatterbox on PyTorch (an NVIDIA GPU if present, else the CPU), faster-whisper for the check, and ffmpeg from the `imageio-ffmpeg` package. `REEL_BACKEND=torch` forces this path anywhere.
 - Node 22+, Google Chrome, Xcode command line tools, and `uv`.
 - About 10 GB of disk for the voice models, which download on first use into `~/.cache/huggingface`.
