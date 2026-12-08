@@ -5,3 +5,6 @@ __pycache__/
 **/.frames-*/
 **/out/stills-*/
 **/out/check-*/
+# never commit secrets
+.env
+.env.*
