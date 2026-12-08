@@ -7,9 +7,9 @@
 
 **Stop posting static images for your launch. Turn a script into a launch video on your own computer: macOS, Windows or Linux.**
 
-<a href="https://github.com/muhammad-hassan-ahmad/scriptreel/raw/main/docs/promo.mp4"><img src="docs/promo.gif" alt="ScriptReel promo, made with ScriptReel. Click to watch with sound" width="100%"></a>
+<a href="https://muhammad-hassan-ahmad.github.io/scriptreel/"><img src="docs/promo.gif" alt="ScriptReel promo, made with ScriptReel. Click to watch with sound" width="100%"></a>
 
-<p align="center"><a href="https://github.com/muhammad-hassan-ahmad/scriptreel/raw/main/docs/promo.mp4"><img src="https://img.shields.io/badge/%E2%96%B6%20Watch%20with%20sound-17s%20promo-22c55e?style=for-the-badge" alt="Watch the promo with sound"></a></p>
+<p align="center"><a href="https://muhammad-hassan-ahmad.github.io/scriptreel/"><img src="https://img.shields.io/badge/%E2%96%B6%20Watch%20with%20sound-17s%20promo-22c55e?style=for-the-badge" alt="Watch the promo with sound"></a></p>
 
 The promo was made with ScriptReel itself, from a 4-line script. Click the GIF or the button to play it with sound.
 
