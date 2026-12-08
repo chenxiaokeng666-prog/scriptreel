@@ -7,9 +7,11 @@
 
 **Stop posting static images for your launch. Turn a script into a launch video on your own computer: macOS, Windows or Linux.**
 
-![ScriptReel promo, made with ScriptReel](docs/promo.gif)
+<a href="https://github.com/muhammad-hassan-ahmad/scriptreel/raw/main/docs/promo.mp4"><img src="docs/promo.gif" alt="ScriptReel promo, made with ScriptReel. Click to watch with sound" width="100%"></a>
 
-▶ Full-quality promo (17 s, 1080p, with sound): [`docs/promo.mp4`](docs/promo.mp4). It was made with this tool from a 4-line script.
+<p align="center"><a href="https://github.com/muhammad-hassan-ahmad/scriptreel/raw/main/docs/promo.mp4"><img src="https://img.shields.io/badge/%E2%96%B6%20Watch%20with%20sound-17s%20promo-22c55e?style=for-the-badge" alt="Watch the promo with sound"></a></p>
+
+The promo was made with ScriptReel itself, from a 4-line script. Click the GIF or the button to play it with sound.
 
 ScriptReel is a [Claude Code](https://claude.com/claude-code) skill and a small CLI (`reel`). You write a short script and get back a finished launch, promo or sale video with:
 
