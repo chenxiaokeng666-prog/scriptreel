@@ -1,0 +1,56 @@
+{
+  "launch": {
+    "about": "Energetic but clear product-launch narrator: Chatterbox fp16 default speaker on MLX, every line STT-checked.",
+    "tts_model": "mlx-community/chatterbox-fp16",
+    "stt_model": "mlx-community/parakeet-tdt-0.6b-v2",
+    "seeds": [
+      7,
+      21,
+      99,
+      123,
+      5,
+      42
+    ],
+    "styles": {
+      "line": {
+        "exaggeration": 0.8,
+        "cfg_weight": 0.4,
+        "temperature": 0.75,
+        "pace": 0.94,
+        "split": false
+      },
+      "slow": {
+        "exaggeration": 0.8,
+        "cfg_weight": 0.4,
+        "temperature": 0.75,
+        "pace": 0.88,
+        "split": false
+      },
+      "list": {
+        "exaggeration": 0.8,
+        "cfg_weight": 0.4,
+        "temperature": 0.75,
+        "pace": 1.0,
+        "split": false
+      },
+      "hook": {
+        "exaggeration": 0.55,
+        "cfg_weight": 0.3,
+        "temperature": 0.7,
+        "pace": 1.0,
+        "split": true,
+        "pause": 0.26,
+        "pause_after_question": 0.32
+      }
+    },
+    "spell": {
+      "USB": "U S B",
+      "MP4": "M P 4",
+      "3D": "3 D",
+      "API": "A P I",
+      "GPU": "G P U",
+      "IMEI": "I M E I",
+      "SKU": "S K U"
+    }
+  }
+}

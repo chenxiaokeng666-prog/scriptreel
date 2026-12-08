@@ -1,0 +1,7 @@
+# brand: ScriptReel
+# say: ScriptReel = Script Reel
+# KEY | style | text        styles: hook (punch lines, one take per sentence), slow (open/CTA), line, list
+L0 | hook | Stop posting static images for your launch. Or your sale.
+L1 | slow | Presenting ScriptReel.
+L2 | line | Write a script. It adds a natural voice, 3D models, and music.
+L3 | slow | One command. A finished launch video.

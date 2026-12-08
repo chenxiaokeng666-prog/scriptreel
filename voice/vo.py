@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Local, on-GPU voiceover (Chatterbox TTS on MLX) with a speech-to-text check on every line (Parakeet).
+
+usage:
+  $REEL_HOME/.venv/bin/python vo.py <script.txt|script.json> <outDir> [--preset NAME] [--only K1,K2] [--preview]   (REEL_HOME defaults to ~/.local/share/scriptreel)
+
+script.txt: one line per VO line, `KEY | style | text` (styles: line, slow, list, hook). '#' starts a comment.
+script.json: [{"key": "L0", "style": "hook", "text": "..."}, ...]
+
+Output (outDir): <KEY>.wav (48 kHz mono float32), words.json (per-line word timings + checks), preview.wav (--preview).
+Nothing leaves the machine.
+"""
+import argparse, json, os, re, shutil, subprocess, sys
+import numpy as np, mlx.core as mx, scipy.io.wavfile as wavio
+from scipy.signal import resample_poly
+from mlx_audio.tts.utils import load_model as load_tts
+from mlx_audio.stt.utils import load_model as load_stt
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+VO_HOME = os.environ.get('REEL_HOME', os.path.expanduser('~/.local/share/scriptreel'))
+STRETCH = os.path.join(VO_HOME, 'bin', 'stretch')
+SR = 48000
+
+ap = argparse.ArgumentParser()
+ap.add_argument('script'); ap.add_argument('out')
+ap.add_argument('--preset', default='launch'); ap.add_argument('--only', default='')
+ap.add_argument('--preview', action='store_true')
+A = ap.parse_args()
+P = json.load(open(os.path.join(HERE, 'presets.json')))[A.preset]
+os.makedirs(A.out, exist_ok=True)
+
+SAY, WILD = {}, set()   # pronunciation overrides from the script header; brand words are checked loosely
+def read_script(path):
+    if path.endswith('.json'): return json.load(open(path))
+    rows = []
+    for ln in open(path):
+        h = re.match(r'#\s*(say|brand)\s*:\s*(.+)', ln.strip(), re.I)
+        if h:
+            val = re.split(r'\s+#|\s+\(', h.group(2))[0].strip()
+            if h.group(1).lower() == 'say':
+                for pair in val.split(','):
+                    if '=' in pair: a_, b_ = [x.strip() for x in pair.split('=', 1)]; SAY[a_] = b_; WILD.update(re.sub(r'[^a-z0-9 ]', '', a_.lower()).split())
+            else: WILD.update(re.sub(r'[^a-z0-9 ]', '', val.lower()).split())
+            continue
+        ln = ln.split('#', 1)[0].strip() if not ln.strip().startswith('#') else ''
+        if not ln: continue
+        k, st, tx = [x.strip() for x in ln.split('|', 2)]; rows.append(dict(key=k, style=st, text=tx))
+    return rows
+
+def tts_text(t):  # spell acronyms / brand names the way they should be spoken; on-screen text stays normal
+    for a, b in {**P.get('spell', {}), **SAY}.items(): t = re.sub(rf'\b{re.escape(a)}\b', b, t)
+    return t
+def same(expected, heard):
+    # exact word-by-word match, except brand words (WILD) which may be heard as 1-3 arbitrary tokens
+    e, h = norm(expected), norm(heard)
+    from functools import lru_cache
+    @lru_cache(None)
+    def go(i, j):
+        if i == len(e): return j == len(h)
+        if e[i] in WILD: return any(go(i + 1, j + k) for k in (1, 2, 3) if j + k <= len(h)) or go(i + 1, j)
+        return j < len(h) and e[i] == h[j] and go(i + 1, j + 1)
+    return go(0, 0)
+def norm(s):
+    s = s.lower().replace('-', ' ').replace('wifi', 'wi fi')
+    for a, b in P.get('spell', {}).items(): s = s.replace(b.lower(), a.lower())
+    return re.sub(r'[^a-z0-9 ]', '', s).split()
+
+tts = load_tts(P['tts_model']); stt = load_stt(P['stt_model'])
+
+def synth(text, s):
+    a = np.concatenate([np.array(r.audio, dtype=np.float32) for r in tts.generate(text=tts_text(text), exaggeration=s['exaggeration'], cfg_weight=s['cfg_weight'], temperature=s['temperature'], verbose=False)])
+    sr = tts.sample_rate; idx = np.where(np.abs(a) > 0.01)[0]; a = a[max(0, idx[0] - int(.015 * sr)): idx[-1] + int(.025 * sr)]
+    return resample_poly(a, SR, sr).astype(np.float32) if sr != SR else a
+
+def transcribe(path):
+    r = stt.generate(path); words = []
+    for s in r.sentences:
+        for t in s.tokens:
+            if t.text.startswith(' ') or not words: words.append([t.text.strip(), round(float(t.start), 3), round(float(t.end), 3)])
+            else: words[-1][0] += t.text; words[-1][2] = round(float(t.end), 3)
+    return r.text, words
+
+def take(text, s, tmp):
+    """Generate until the STT transcript matches the script exactly (tries the preset's seeds)."""
+    for seed in P['seeds']:
+        mx.random.seed(seed); a = synth(text, s); wavio.write(tmp, SR, a); heard, _ = transcribe(tmp)
+        ok = same(text, heard); print(f'   seed {seed}: {"ok " if ok else "MISS"} | {heard}', flush=True)
+        if ok: return a, seed, True
+    return a, seed, False
+
+def vrms(x): v = x[np.abs(x) > 0.02]; return float(np.sqrt((v * v).mean())) if len(v) else 1.0
+
+report_path = os.path.join(A.out, 'words.json')
+R = json.load(open(report_path)) if os.path.exists(report_path) else {}
+only = set(filter(None, A.only.split(',')))
+for row in read_script(A.script):
+    k, st, text = row['key'], row['style'], row['text'].replace('*', '')  # *emphasis* is for the screen, not the voice
+    if only and k not in only: continue
+    s = P['styles'][st]; print(f'{k} [{st}] {text}', flush=True)
+    tmp = os.path.join(A.out, f'.{k}_tmp.wav'); final = os.path.join(A.out, f'{k}.wav')
+    if s.get('split'):  # punch lines: one full-sentence take each, joined with natural breaths (never splice a run-on take)
+        parts = [p for p in re.split(r'(?<=[.?!])\s+', text) if p.strip()]; clips = []; seeds = []; ok_all = True
+        for p in parts:
+            a, seed, ok = take(p, s, tmp); ok_all &= ok; seeds.append(seed); clips.append((a, s['pause_after_question'] if p.endswith('?') else s['pause']))
+        ref = float(np.median([vrms(c) for c, _ in clips])); out = []
+        for i, (c, pause) in enumerate(clips):
+            c = c * (ref / vrms(c)); f = 240; c[:f] *= np.linspace(0, 1, f); c[-f:] *= np.linspace(1, 0, f)
+            out += [c] + ([np.zeros(int(pause * SR), np.float32)] if i < len(clips) - 1 else [])
+        a = np.concatenate(out); seed = seeds; ok = ok_all
+    else:
+        a, seed, ok = take(text, s, tmp)
+    a = a / (np.abs(a).max() + 1e-9) * 0.9; wavio.write(final, SR, a.astype(np.float32)); pace = 1.0
+    if s['pace'] < 1.0 and os.path.exists(STRETCH):  # pitch-preserving slow-down, kept only if it still transcribes exactly
+        subprocess.run([STRETCH, final, tmp, str(s['pace'])], check=True, capture_output=True)
+        _, x = wavio.read(tmp); x = x.astype(np.float32); idx = np.where(np.abs(x) > 0.01)[0]; x = x[max(0, idx[0] - 720): idx[-1] + 1200]
+        wavio.write(tmp, SR, x); heard, _ = transcribe(tmp)
+        if same(text, heard): shutil.move(tmp, final); pace = s['pace']
+        else: print(f'   pace {s["pace"]} garbled it ("{heard}"), keeping natural speed', flush=True)
+    if os.path.exists(tmp): os.remove(tmp)
+    heard, words = transcribe(final); sr_, x = wavio.read(final)
+    R[k] = dict(text=text, style=st, seed=seed, pace=pace, ok=ok and same(text, heard), heard=heard, dur=round(len(x) / SR, 3), words=words)
+    print(f'   -> {final} {R[k]["dur"]}s ok={R[k]["ok"]}', flush=True)
+    json.dump(R, open(report_path, 'w'), indent=1)
+
+if A.preview:
+    seq = []
+    for row in read_script(A.script):
+        f = os.path.join(A.out, row['key'] + '.wav')
+        if os.path.exists(f): seq += [wavio.read(f)[1].astype(np.float32), np.zeros(int(.5 * SR), np.float32)]
+    if seq: wavio.write(os.path.join(A.out, 'preview.wav'), SR, np.concatenate(seq))
+bad = [k for k, v in R.items() if not v['ok']]
+print('ALL LINES VERIFIED' if not bad else f'NEEDS A LISTEN / REWRITE: {bad}')

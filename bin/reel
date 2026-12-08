@@ -1,0 +1,83 @@
+#!/usr/bin/env node
+// reel — ScriptReel CLI: script -> local voice -> word-timed timeline -> 3D/2D scenes -> music -> MP4.
+import { spawnSync } from 'node:child_process';
+import { cpSync, existsSync, mkdirSync, rmSync, readdirSync } from 'node:fs';
+import path from 'node:path';
+import os from 'node:os';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const HOME = process.env.REEL_HOME || path.join(os.homedir(), '.local/share/scriptreel');
+const PY = path.join(HOME, '.venv/bin/python'), BIN = path.join(HOME, 'bin');
+const [cmd, dirArg, ...rest] = process.argv.slice(2);
+const opt = (name, def) => { const i = rest.indexOf('--' + name); return i >= 0 ? rest[i + 1] : def; };
+const flag = name => rest.includes('--' + name);
+const dir = dirArg ? path.resolve(dirArg) : null;
+const run = (exe, args, env = {}) => { console.log(`\n» ${path.basename(exe)} ${args.map(a => path.basename(String(a))).join(' ')}`);
+  const r = spawnSync(exe, args, { stdio: 'inherit', env: { ...process.env, HF_HUB_DISABLE_TELEMETRY: '1', ...env } }); if (r.status !== 0) { console.error(`✗ ${path.basename(exe)} failed`); process.exit(r.status || 1); } };
+const need = (p, hint) => { if (!existsSync(p)) { console.error(`missing ${p}\n  ${hint}`); process.exit(2); } };
+const needSetup = () => need(PY, `run setup first: ${path.join(ROOT, 'setup.sh')}`);
+const needProj = () => { if (!dir) usage(); need(path.join(dir, 'script.txt'), `not a ScriptReel project (run: reel new ${dirArg || '<dir>'})`); };
+const themeOf = () => opt('theme') || (existsSync(path.join(dir, 'timeline.js')) ? JSON.parse(require_tl()).theme : null) || 'dark';
+
+function usage() {
+  console.log(`ScriptReel
+
+  reel new <dir> [--auto]              start a project. --auto: just write script.txt, scenes are generated from it
+                                     (default: the hand-made promo template: storyboard.json + film.html you edit)
+  reel voice <dir> [--only L0,L2]      local AI voiceover for script.txt -> vo/*.wav + vo/words.json (every line STT-checked)
+  reel timeline <dir>                  storyboard.json + word timings -> timeline.js
+  reel stills <dir> [--at 1,4.5,9] [--theme light|dark]    a few frames + contact sheet to check the look fast
+  reel audio <dir>                     music + sound design + voice mix -> mix.wav
+  reel render <dir> [--theme dark|light] [--fps 30] [--bitrate 14000000] [--gif]   frames -> out/film-<theme>.mp4 (+ preview GIF)
+  reel all <dir> [--theme ...]         voice -> timeline -> audio -> render
+  reel doctor                          check the toolchain`); process.exit(1);
+}
+
+function sheet(src, out) { run(PY, [path.join(ROOT, 'engine/sheet.py'), src, out]); }
+function stills() {
+  needProj(); needSetup(); const theme = themeOf();
+  const dur = JSON.parse(require_tl()).duration;
+  const at = opt('at', Array.from({ length: 12 }, (_, i) => ((i + 0.5) * dur / 12).toFixed(2)).join(','));
+  const out = path.join(dir, 'out', `stills-${theme}`); rmSync(out, { recursive: true, force: true });
+  run('node', [path.join(ROOT, 'engine/render.mjs'), dir, out, '30', '4', '', '', at], { THEME: theme });
+  sheet(out, path.join(dir, 'out', `stills-${theme}.png`)); console.log(`\n✓ contact sheet: ${path.join(dir, 'out', `stills-${theme}.png`)}`);
+}
+function require_tl() { const f = path.join(dir, 'timeline.js'); need(f, 'run: reel timeline <dir>'); return spawnSync('node', ['-e', `const s=require('fs').readFileSync(${JSON.stringify(f)},'utf8');process.stdout.write(JSON.stringify(JSON.parse(s.replace(/^window\\.TL\\s*=\\s*/,'').replace(/;\\s*$/,''))))`]).stdout.toString(); }
+function render() {
+  needProj(); needSetup(); need(path.join(dir, 'mix.wav'), 'run: reel audio <dir>'); need(path.join(BIN, 'encode'), 'run setup.sh');
+  const theme = themeOf(), fps = opt('fps', '30'), frames = path.join(dir, `.frames-${theme}`);
+  const mp4 = path.join(dir, 'out', `film-${theme}.mp4`); mkdirSync(path.dirname(mp4), { recursive: true }); rmSync(frames, { recursive: true, force: true });
+  run('node', [path.join(ROOT, 'engine/render.mjs'), dir, frames, fps, opt('workers', '4')], { THEME: theme });
+  run(path.join(BIN, 'encode'), [frames, path.join(dir, 'mix.wav'), mp4, fps, opt('bitrate', '14000000')]);
+  if (flag('gif')) run(PY, [path.join(ROOT, 'engine/gif.py'), frames, path.join(dir, 'out', `film-${theme}.gif`)]);
+  rmSync(frames, { recursive: true, force: true });
+  const chk = path.join(dir, 'out', `check-${theme}`); rmSync(chk, { recursive: true, force: true }); mkdirSync(chk, { recursive: true });
+  run(path.join(BIN, 'probe'), [mp4, chk]); sheet(chk, path.join(dir, 'out', `check-${theme}.png`));
+  console.log(`\n✓ ${mp4}\n✓ check frames from the MP4: ${path.join(dir, 'out', `check-${theme}.png`)}`);
+}
+
+switch (cmd) {
+  case 'new': {
+    if (!dir) usage(); if (existsSync(dir) && readdirSync(dir).length) { console.error(`${dir} is not empty`); process.exit(2); }
+    need(path.join(HOME, 'vendor/three/three.module.js'), `run setup first: ${path.join(ROOT, 'setup.sh')}`);
+    cpSync(path.join(ROOT, flag('auto') ? 'template-auto' : 'template'), dir, { recursive: true }); cpSync(path.join(HOME, 'vendor'), path.join(dir, 'vendor'), { recursive: true });
+    console.log(`✓ new film at ${dir}\n  edit script.txt${flag('auto') ? '' : ' (and storyboard.json / film.html)'}, then: reel all ${dirArg}`); break;
+  }
+  case 'voice': { needProj(); needSetup(); const only = opt('only'); run(PY, [path.join(ROOT, 'voice/vo.py'), path.join(dir, 'script.txt'), path.join(dir, 'vo'), '--preview', ...(only ? ['--only', only] : [])]); break; }
+  case 'timeline': { needProj(); run('python3', [path.join(ROOT, 'engine/build_timeline.py'), dir]); break; }
+  case 'stills': stills(); break;
+  case 'audio': { needProj(); run('node', [path.join(ROOT, 'engine/synth.mjs'), dir]); break; }
+  case 'render': render(); break;
+  case 'all': { needProj(); needSetup();
+    run(PY, [path.join(ROOT, 'voice/vo.py'), path.join(dir, 'script.txt'), path.join(dir, 'vo'), '--preview']);
+    run('python3', [path.join(ROOT, 'engine/build_timeline.py'), dir]); run('node', [path.join(ROOT, 'engine/synth.mjs'), dir]); render(); break; }
+  case 'doctor': {
+    const ok = (c, m) => console.log(`${c ? '✓' : '✗'} ${m}`);
+    ok(process.versions.node.split('.')[0] >= 22, `node ${process.versions.node} (need 22+)`);
+    ok(['/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'].some(existsSync) || process.env.CHROME, 'Chrome / Chromium');
+    ok(existsSync(PY), `voice env ${PY}`); ok(existsSync(path.join(BIN, 'encode')), 'encoder (AVFoundation)'); ok(existsSync(path.join(BIN, 'stretch')), 'pace tool (AVAudioUnitTimePitch)');
+    ok(existsSync(path.join(HOME, 'vendor/three/three.module.js')), 'three.js (vendored)'); break;
+  }
+  default: usage();
+}

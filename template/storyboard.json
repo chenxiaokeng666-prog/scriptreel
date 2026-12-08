@@ -1,0 +1,35 @@
+{
+  "title": "ScriptReel promo",
+  "bpm": 128,
+  "scenes": [
+    { "name": "intro",  "line": "L0", "lead": 0.35, "tail": 0.25 },
+    { "name": "reveal", "line": "L1", "lead": 0.2,  "tail": 0.15, "min": 2.4, "drop": true },
+    { "name": "how",    "line": "L2", "lead": 0.15, "tail": 0.35 },
+    { "name": "final",  "line": "L3", "lead": 1.0,  "tail": 1.6, "finale": true }
+  ],
+  "events": {
+    "stop": "L0:stop",
+    "launch": "L0:launch",
+    "sale": "L0:sale",
+    "slams": ["L0:stop"],
+    "use": "L1:presenting",
+    "script": "L2:script",
+    "speak": "L2:voice",
+    "d3": "L2:3",
+    "music": "L2:music",
+    "cmd": "L3:one",
+    "done": "L3:finished",
+    "cta": "L3:finished+0.6"
+  },
+  "sfx": [
+    ["stop", "impact", 0.6],
+    ["launch", "swish"],
+    ["sale", "impact", 0.4],
+    ["script", "blip", 1320],
+    ["speak", "blip", 1480],
+    ["d3", "blip", 1660],
+    ["music", "chime", 0.045],
+    ["cmd", "click"],
+    ["done", "chime", 0.06]
+  ]
+}

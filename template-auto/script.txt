@@ -1,0 +1,14 @@
+# brand: Aurelo Band
+# cta: Try it free →
+# tagline: Made with ScriptReel
+# device: phone
+# say: Aurelo = Or-el-oh        (how to pronounce unusual names; screen keeps the real spelling)
+# theme: dark
+#
+# One line per voice line:  KEY | style | text      (*stars* highlight words on screen)
+# styles: hook = punchy opener (one take per sentence) · slow = reveal/CTA · line = narration · list = fast lists
+L0 | hook | Tired of boring product posts? Stop scrolling.
+L1 | slow | Meet *Aurelo Band*.
+L2 | line | It tracks your *focus*, your *sleep*, and your *energy*, all day.
+L3 | line | Set it up in *seconds*, and it learns *your* rhythm.
+L4 | slow | Aurelo Band. Try it free today.
