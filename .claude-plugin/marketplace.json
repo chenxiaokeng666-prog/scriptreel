@@ -1,0 +1,8 @@
+{
+  "name": "scriptreel",
+  "description": "ScriptReel: script-to-launch-video skill for Claude Code (free, local)",
+  "owner": {"name": "Muhammad Hassan", "url": "https://github.com/muhammad-hassan-ahmad"},
+  "plugins": [
+    {"name": "scriptreel", "description": "Script in, launch video out: local AI voiceover, captions, 3D, music.", "version": "1.0.0", "source": "./", "author": {"name": "Muhammad Hassan"}}
+  ]
+}

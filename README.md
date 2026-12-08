@@ -40,6 +40,12 @@ npx skills add muhammad-hassan-ahmad/scriptreel
 
 Then ask your agent: *"make a 20-second launch video for my app"*. On first use, the skill runs its one-time setup (with your OK).
 
+**Claude Code plugin** (one step, Claude Code 2.1.275 or later):
+
+```
+/plugin install scriptreel --marketplace muhammad-hassan-ahmad/scriptreel
+```
+
 ## Quick start
 
 **Claude Code (macOS / Linux)**
